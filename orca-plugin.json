@@ -1,0 +1,127 @@
+{
+  "manifestVersion": 2,
+  "id": "darcula-solid-syntax",
+  "name": "Darcula Solid Syntax",
+  "version": "0.1.0",
+  "description": "TextMate highlighting and bracket pairs for Vue and PHP, including embedded TypeScript, JavaScript, HTML and CSS.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "data",
+  "contributes": {
+    "syntaxes": [
+      {
+        "id": "vue",
+        "title": "Vue",
+        "scopeName": "text.html.vue",
+        "path": "syntaxes/text.html.vue.tmLanguage.json",
+        "configuration": "syntaxes/vue-language-configuration.json",
+        "extensions": [
+          ".vue"
+        ]
+      },
+      {
+        "id": "php",
+        "title": "PHP",
+        "scopeName": "source.php",
+        "path": "syntaxes/source.php.tmLanguage.json",
+        "configuration": "syntaxes/php-language-configuration.json",
+        "extensions": [
+          ".php"
+        ]
+      },
+      {
+        "id": "javascript",
+        "title": "JavaScript (embedded)",
+        "scopeName": "source.js",
+        "path": "syntaxes/source.js.tmLanguage.json"
+      },
+      {
+        "id": "typescript",
+        "title": "TypeScript (embedded)",
+        "scopeName": "source.ts",
+        "path": "syntaxes/source.ts.tmLanguage.json"
+      },
+      {
+        "id": "css",
+        "title": "CSS (embedded)",
+        "scopeName": "source.css",
+        "path": "syntaxes/source.css.tmLanguage.json"
+      },
+      {
+        "id": "web-html",
+        "title": "HTML (embedded)",
+        "scopeName": "text.html.basic",
+        "path": "syntaxes/text.html.basic.tmLanguage.json"
+      },
+      {
+        "id": "html-derivative",
+        "title": "HTML derivative (embedded)",
+        "scopeName": "text.html.derivative",
+        "path": "syntaxes/text.html.derivative.tmLanguage.json"
+      },
+      {
+        "id": "json-embedded",
+        "title": "JSON (embedded)",
+        "scopeName": "source.json",
+        "path": "syntaxes/source.json.tmLanguage.json"
+      },
+      {
+        "id": "markdown-vue",
+        "title": "Markdown code block (Vue)",
+        "scopeName": "markdown.vue.codeblock",
+        "path": "syntaxes/markdown.vue.codeblock.tmLanguage.json"
+      },
+      {
+        "id": "vue-directives",
+        "title": "Vue directives",
+        "scopeName": "vue.directives",
+        "path": "syntaxes/vue.directives.tmLanguage.json"
+      },
+      {
+        "id": "vue-interpolations",
+        "title": "Vue interpolations",
+        "scopeName": "vue.interpolations",
+        "path": "syntaxes/vue.interpolations.tmLanguage.json"
+      },
+      {
+        "id": "vue-style-vars",
+        "title": "Vue style variables",
+        "scopeName": "vue.sfc.style.variable.injection",
+        "path": "syntaxes/vue.sfc.style.variable.injection.tmLanguage.json"
+      },
+      {
+        "id": "java-embedded",
+        "title": "Java (embedded)",
+        "scopeName": "source.java",
+        "path": "syntaxes/source.java.tmLanguage.json"
+      },
+      {
+        "id": "xml-embedded",
+        "title": "XML (embedded)",
+        "scopeName": "text.xml",
+        "path": "syntaxes/text.xml.tmLanguage.json"
+      },
+      {
+        "id": "sql-embedded",
+        "title": "SQL (embedded)",
+        "scopeName": "source.sql",
+        "path": "syntaxes/source.sql.tmLanguage.json"
+      }
+    ]
+  },
+  "publisher": "bejibxeop",
+  "license": "MIT",
+  "homepage": "https://github.com/BEJIbXEOP/orca-darcula-solid-syntax",
+  "icon": "images/icon.png",
+  "cover": {
+    "path": "images/cover.png",
+    "alt": "Darcula Solid Syntax · Vue and PHP highlighting"
+  },
+  "screenshots": [
+    {
+      "path": "images/languages.png",
+      "alt": "Vue and PHP samples highlighted with the included grammars and Darcula Solid colors"
+    }
+  ]
+}
