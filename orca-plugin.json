@@ -1,14 +1,46 @@
 {
   "manifestVersion": 2,
   "id": "darcula-solid-syntax",
-  "name": "Darcula Solid Syntax",
-  "version": "0.1.1",
-  "description": "TextMate highlighting and bracket pairs for Vue and PHP, including embedded TypeScript, JavaScript, HTML and CSS.",
+  "name": "Solid Syntax",
+  "version": "0.2.0",
+  "description": "Navigate PHP classes, Laravel routes, Vue components and JavaScript or TypeScript imports. Includes Vue and PHP syntax highlighting.",
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.311"
   },
-  "execution": "data",
+  "execution": "trusted-worker",
+  "main": "navigation/worker.bundle.mjs",
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    }
+  ],
   "contributes": {
+    "panels": [
+      {
+        "id": "symbols",
+        "title": "Solid Syntax",
+        "entry": "navigation/index.html",
+        "icon": "search"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "solid",
+        "title": "Solid",
+        "extensions": [
+          ".php",
+          ".vue",
+          ".js",
+          ".ts",
+          ".jsx",
+          ".tsx",
+          ".mjs"
+        ],
+        "entry": "navigation/index.html",
+        "priority": "option",
+        "frame": "isolated"
+      }
+    ],
     "syntaxes": [
       {
         "id": "vue",
@@ -116,9 +148,13 @@
   "icon": "images/icon.png",
   "cover": {
     "path": "images/cover.png",
-    "alt": "Darcula Solid Syntax · Vue and PHP highlighting"
+    "alt": "Solid Syntax · PHP and Vue navigation"
   },
   "screenshots": [
+    {
+      "path": "images/navigation.png",
+      "alt": "Solid Syntax following a call to the hex method in Palette.php"
+    },
     {
       "path": "images/languages.png",
       "alt": "Vue and PHP samples highlighted with the included grammars and Darcula Solid colors"

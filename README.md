@@ -1,8 +1,41 @@
-# Darcula Solid Syntax
+# Solid Syntax
 
-TextMate highlighting and bracket pairs for Vue and PHP, including embedded TypeScript, JavaScript, HTML and CSS.
+Navigate PHP classes, Laravel routes, Vue components and JavaScript or TypeScript imports. Includes Vue and PHP syntax highlighting.
 
-Requires Orca 1.4.246 or later. In **Settings → Plugins**, search the Community catalog for **Darcula Solid Syntax** by **bejibxeop**. Review the requested access before enabling it.
+Requires Orca 1.4.311 or later. In **Settings → Plugins**, search the Community catalog for **Solid Syntax** by **bejibxeop**. Review the requested access before enabling it.
+
+## Navigate a project
+
+Solid Syntax was previously called Darcula Solid Syntax. It keeps the original
+plugin ID. Version 0.2.0 adds a **trusted worker with your user account's
+permissions**. Approval is required when upgrading. The worker reads local
+project files and uses the local Orca CLI to open a file at a line and column.
+It does not run PHP, Composer, npm scripts or application code.
+
+1. Open a saved PHP, Vue, JS or TS file in a local Orca desktop workspace.
+   Choose **Solid** next to **Source** for a read-only navigation view.
+2. **Ctrl/Cmd+click** a symbol or press **F12** at the cursor. Choose a result
+   if several definitions match. **Alt+Left** and **Alt+Right** move through history.
+3. Click **Открыть в Source** to edit the target in Orca. The **Solid Syntax**
+   sidebar also opens symbols and files directly. Search for a name or
+   `ClassName::method`. The plugin interface is in Russian.
+
+![A jump from a PHP method call to the hex method in Palette.php](images/navigation.png)
+
+PHP navigation uses namespaces, imports, inheritance, traits, typed parameters
+and properties. Laravel support includes controller actions, named routes,
+Blade views and some facade and Eloquent calls when Illuminate is installed.
+Vue supports local components, Options API methods and script setup bindings.
+Import resolution covers relative paths and common `@/` and `~/` layouts.
+Computed names, runtime bindings and complex type inference may require a search.
+
+The index stays in memory. Click **↻** to rescan after external changes.
+Orca provides the document text without its path. Save changes in Source
+before using Solid. If multiple files match, select the correct path.
+The worker skips symlinks, hidden paths, node_modules, generated directories
+and vendor packages except Laravel's Illuminate sources. It reads UTF-8 files
+up to 384 KiB and limits a scan to 20,000 files or approximately 128 MiB.
+The footer reports skipped files and incomplete scans.
 
 ## Check syntax highlighting
 
@@ -25,13 +58,11 @@ You can keep your current editor theme. It determines the actual colors.
 
 If a file opens as plain text, check its extension and look for another
 enabled syntax plugin that claims it. Reopen the file after changing the
-enabled plugins. Only `.vue` and `.php` have file associations here.
-The extra grammars support embedded code. This plugin runs no language server
-or worker.
+enabled plugins. Only `.vue` and `.php` have file associations here. The Solid view also supports JS, TS, JSX, TSX and MJS files.
 
 ## Development
 
-Validate with `orca-ide plugin check .`. On systems where the Orca CLI is called `orca`, use that command instead.
+The compiled editor is included. To rebuild from the repository root with Node.js 24 and npm, run `npm ci` and `npm run build`. Validate with `orca-ide plugin check .`. On systems where the Orca CLI is called `orca`, use that command instead.
 
 ## License
 
