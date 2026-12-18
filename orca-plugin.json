@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "darcula-solid-syntax",
   "name": "Darcula Solid Syntax",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TextMate highlighting and bracket pairs for Vue and PHP, including embedded TypeScript, JavaScript, HTML and CSS.",
   "engines": {
     "orca": ">=1.4.246"
