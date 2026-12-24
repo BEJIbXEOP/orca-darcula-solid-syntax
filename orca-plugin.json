@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "darcula-solid-syntax",
   "name": "Solid Syntax",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Navigate PHP classes, Laravel routes, Vue components and JavaScript or TypeScript imports. Includes Vue and PHP syntax highlighting.",
   "engines": {
     "orca": ">=1.4.311"
@@ -12,9 +12,45 @@
   "capabilities": [
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "settings:own"
     }
   ],
   "contributes": {
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "indexing",
+        "text": "Solid Syntax",
+        "tone": "accent",
+        "tooltip": "Индексация проекта"
+      }
+    ],
+    "settings": [
+      {
+        "key": "definitionClickModifier",
+        "title": "Клавиша для перехода по клику",
+        "type": "string",
+        "default": "Ctrl",
+        "enum": [
+          "Ctrl",
+          "Alt",
+          "Shift",
+          "Cmd"
+        ],
+        "enumLabels": [
+          "Ctrl",
+          "Alt",
+          "Shift",
+          "⌘ Command"
+        ]
+      }
+    ],
     "panels": [
       {
         "id": "symbols",

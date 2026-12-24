@@ -64,6 +64,42 @@ test('PHP resolves group imports, typed parameters, promoted properties and inhe
   assert.deepEqual(lookup('Api.php', '->index', 3), [['Api.php', 6]])
   assert.equal(lookup('Api.php', 'unknown->save', 10).length, 2)
 })
+
+test('PHP resolves class constants exactly and distinguishes them from static methods', () => {
+  const sources = {
+    'Kinds.php': `<?php namespace App;
+interface Kinds { const OTHER = 'Other'; }
+class Base implements Kinds {
+    public const OPTICAL = 'Оптика', RADIO = 'Радио';
+    public static function optical() {}
+}`,
+    'Derived.php': String.raw`<?php namespace App\Http;
+use App\Base as ParentKind;
+class Derived extends ParentKind {
+    public function show() {
+        return [ParentKind::OPTICAL, self::RADIO, static::OTHER, parent::OPTICAL,
+            ParentKind::OPTICAL(), ParentKind::optical, $this->OPTICAL()];
+    }
+}`
+  }
+  const files = new Map(Object.entries(sources).map(([path, text]) => [path, parseFile(path, text)]))
+  const table = symbols(files)
+  const source = sources['Derived.php']
+  const resolve = (expression, member) => {
+    const offset = source.indexOf(expression + member)
+    assert.ok(offset >= 0)
+    return table.resolve(files.get('Derived.php'), source, offset + expression.length)
+      .map(({ name, kind, line }) => [name, kind, line])
+  }
+  assert.deepEqual(resolve('ParentKind::', 'OPTICAL,'), [['OPTICAL', 'constant', 4]])
+  assert.deepEqual(resolve('self::', 'RADIO'), [['RADIO', 'constant', 4]])
+  assert.deepEqual(resolve('static::', 'OTHER'), [['OTHER', 'constant', 2]])
+  assert.deepEqual(resolve('parent::', 'OPTICAL'), [['OPTICAL', 'constant', 4]])
+  assert.deepEqual(resolve('ParentKind::', 'OPTICAL()'), [['optical', 'method', 5]])
+  assert.deepEqual(resolve('ParentKind::', 'optical,'), [])
+  assert.deepEqual(resolve('$this->', 'OPTICAL()'), [['optical', 'method', 5]])
+})
+
 test('Laravel resolves a controller action, route helper and Blade view', () => {
   assert.deepEqual(lookup('web.php', 'Api::class'), [['Api.php', 4]])
   assert.deepEqual(lookup('web.php', 'index'), [['Api.php', 6]])
@@ -120,6 +156,89 @@ test('worker opens an indexed line only in the matching local workspace', async 
   ws.hostId = 'ssh:remote'
   await assert.rejects(run('index'), /локальном/)
   assert.equal(opened.length, 1)
+})
+
+test('opening another file or returning to a workspace reuses its index until refresh', async t => {
+  const first = await fixture(t)
+  const second = await fixture(t)
+  await writeFile(join(second, 'OnlySecond.php'), '<?php class OnlySecond {}')
+  const workspaces = [
+    { id: 'one', name: 'One', hostId: 'local', path: first },
+    { id: 'two', name: 'Two', hostId: 'local', path: second }
+  ]
+  const handlers = new Map()
+  const progress = []
+  const statusBar = []
+  let time = Date.now()
+  t.mock.method(Date, 'now', () => time)
+  let id = 'one'
+  activate({
+    host: { async call(name, data) {
+      if (name === 'statusBar.update') {
+        statusBar.push(data)
+        return {ok: true}
+      }
+      return name === 'workspace.list' ? { workspaces } : {workspaceId: id}
+    } },
+    panels: { handle: (name, fn) => handlers.set(name, fn), post: (_, data) => progress.push(data.id) }
+  })
+  const run = (action, data = {}) => handlers.get('navigate')({ action, id, ...data }, {})
+  const initial = await run('index')
+  assert.equal(initial.files, 1)
+  assert.deepEqual(statusBar.map(item => item.visible), [false, true, false])
+  assert.match(statusBar[1].text, /▰▰.+0 файлов/)
+  await writeFile(join(first, 'New.php'), '<?php class NewItem {}')
+  time += 60_000
+  assert.deepEqual(await run('index'), initial)
+  id = 'two'
+  assert.equal((await run('index')).files, 2)
+  assert.equal((await run('search', {query: 'OnlySecond'}))[0].path, 'OnlySecond.php')
+  id = 'one'
+  assert.deepEqual(await run('index'), initial)
+  assert.deepEqual(await run('search', {query: 'OnlySecond'}), [])
+  assert.deepEqual(progress, ['one', 'two'])
+  assert.equal(statusBar.filter(item => item.visible).length, 2)
+  assert.equal((await run('index', {refresh: true})).files, 2)
+  assert.equal((await run('search', {query: 'NewItem'}))[0].path, 'New.php')
+  assert.deepEqual(progress, ['one', 'two', 'one'])
+})
+
+test('the worker indexes the active workspace and subsequent workspace switches without an open editor', async t => {
+  const first = await fixture(t)
+  const second = await fixture(t)
+  await writeFile(join(second, 'OnlySecond.php'), '<?php class OnlySecond {}')
+  let id = 'one'
+  let changed
+  let finished
+  const progress = []
+  const handlers = new Map()
+  activate({
+    host: { async call(name, data) {
+      if (name === 'statusBar.update') {
+        progress.push(data.visible)
+        if (!data.visible && progress.at(-2)) finished?.()
+        return {ok: true}
+      }
+      if (name === 'workspace.list') {
+        return {workspaces: [{id: 'one', hostId: 'local', path: first}, {id: 'two', hostId: 'local', path: second}]}
+      }
+      return {workspaceId: id}
+    } },
+    events: { on(event, handler) {
+      assert.equal(event, 'workspace.changed')
+      changed = handler
+    } },
+    panels: { handle: (name, fn) => handlers.set(name, fn), post() {} }
+  })
+  await new Promise(resolve => { finished = resolve })
+  assert.ok(progress.includes(true))
+  const search = query => handlers.get('navigate')({ action: 'search', id, query }, {})
+  assert.equal((await search('Foo'))[0].path, 'Foo.php')
+  id = 'two'
+  const next = new Promise(resolve => { finished = resolve })
+  changed({context: {workspaceId: id}})
+  await next
+  assert.equal((await search('OnlySecond'))[0].path, 'OnlySecond.php')
 })
 
 test('Laravel facades resolve documented targets and models prefer local overrides before Eloquent', () => {

@@ -1,12 +1,14 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, isAbsolute, join, parse } from 'node:path'
 import { promisify } from 'node:util'
 import { scan } from './project.mjs'
 
 const run = promisify(execFile)
 const bundled = join(dirname(process.execPath), 'resources', 'bin', 'orca-ide')
+const maxCachedWorkspaces = 3
 
 export function sourceArgs(workspace, path, line, column) {
   const selector = /^(identity|folder):/.test(workspace.id) ? workspace.id : 'id:' + workspace.id
@@ -29,7 +31,34 @@ function item({ name, path, kind, owner, line, column }) {
 }
 
 export default function activate(orca, reveal = openSource) {
-  let active
+  const workspacesByKey = new Map()
+  let statusTimer
+  let segment = 0
+  const setStatus = patch => {
+    orca.host.call('statusBar.update', { id: 'indexing', ...patch }).catch(() => {})
+  }
+  function showScanStatus() {
+    const scans = [...workspacesByKey.values()].filter(workspace => workspace.pending)
+    if (!scans.length) {
+      clearInterval(statusTimer)
+      statusTimer = undefined
+      segment = 0
+      setStatus({ visible: false })
+      return
+    }
+    const count = scans.reduce((total, workspace) => total + workspace.count, 0)
+    const position = Math.min(segment, 10 - segment)
+    const meter = '▱'.repeat(position) + '▰▰' + '▱'.repeat(5 - position)
+    segment = (segment + 1) % 10
+    setStatus({
+      visible: true,
+      text: meter + ' · ' + count + ' файлов',
+      tooltip: 'Solid Syntax · индексация ' + (scans.length === 1 ? 'проекта' : 'проектов')
+    })
+    statusTimer ??= setInterval(showScanStatus, 550).unref()
+  }
+  setStatus({ visible: false })
+
   async function current(signal) {
     const context = await orca.host.call('workspace.readContext', {}, { signal })
     if (!context?.workspaceId) throw Error('Откройте локальный проект.')
@@ -40,34 +69,71 @@ export default function activate(orca, reveal = openSource) {
     }
     const root = await realpath(workspace.path)
     if (root === parse(root).root) throw Error('Откройте папку проекта.')
-    if (active?.id !== workspace.id || active.root !== root) {
-      active?.controller?.abort()
-      active = { id: workspace.id, name: workspace.name, root, path: workspace.path }
+    const key = JSON.stringify([workspace.id, root])
+    const active = workspacesByKey.get(key) ?? { id: workspace.id, root }
+    active.name = workspace.name
+    active.path = workspace.path
+    workspacesByKey.delete(key)
+    workspacesByKey.set(key, active)
+    if (workspacesByKey.size > maxCachedWorkspaces) {
+      const [oldKey, oldWorkspace] = workspacesByKey.entries().next().value
+      oldWorkspace.controller?.abort()
+      workspacesByKey.delete(oldKey)
     }
     return active
   }
+  function indexWorkspace(ws, refresh = false) {
+    if (ws.pending || (ws.index && !refresh)) return
+    ws.controller = new AbortController()
+    ws.count = 0
+    let sent = Date.now()
+    ws.pending = scan(ws.root, ws.index, ws.controller.signal, count => {
+      ws.count = count
+      if (Date.now() - sent < 350) return
+      sent = Date.now()
+      orca.panels.post('progress', { id: ws.id, count })
+    }).then(index => {
+      ws.index = index
+    }).finally(() => {
+      ws.pending = null
+      ws.controller = null
+      showScanStatus()
+    })
+    showScanStatus()
+  }
+
+  if (orca.events) {
+    let focusedId
+    const warmIndex = async () => {
+      const ws = await current()
+      if (ws.root === homedir()) return
+      indexWorkspace(ws)
+      await ws.pending
+    }
+    const warm = () => warmIndex().catch(() => {})
+    orca.events.on('workspace.changed', ({ context }) => {
+      if (context?.workspaceId === focusedId) return
+      focusedId = context?.workspaceId
+      if (focusedId) void warm()
+    })
+    // Orca may start the worker after the active workspace has already opened.
+    void warm()
+  }
+
   orca.panels.handle('context', async (_, { signal, panel }) => {
     const { id, name } = await current(signal)
     return { id, name, surface: panel.surface }
   })
-  orca.panels.handle('navigate', async (input, { signal }) => {
+  orca.panels.handle('navigate', async (input, { signal, panel }) => {
     const ws = await current(signal)
     if (input?.id !== ws.id) throw Error('Проект изменился. Обновите индекс.')
     const { action, path } = input
     if (action === 'index') {
-      if (!ws.pending && (!ws.index || input.refresh || Date.now() - ws.scanned > 30000)) {
-        ws.controller = new AbortController()
-        let sent = 0
-        ws.pending = scan(ws.root, ws.index, ws.controller.signal, count => {
-          if (Date.now() - sent < 350) return
-          sent = Date.now()
-          orca.panels.post('progress', { id: ws.id, count })
-        }).then(index => {
-          ws.index = index
-          ws.scanned = Date.now()
-        }).finally(() => { ws.pending = null })
+      indexWorkspace(ws, input.refresh)
+      if (ws.pending) {
+        orca.panels.post('progress', { id: ws.id, count: ws.count }, panel ? { panel: panel.id } : undefined)
+        await ws.pending
       }
-      await ws.pending
       if (await current(signal) !== ws) throw Error('Проект изменился.')
       return ws.index.stats
     }

@@ -15,20 +15,32 @@
     <span id="path" dir="rtl"></span>
     <button id="source" disabled title="Открыть файл на текущей строке в Orca">Открыть в Source</button>
     <button id="refresh" title="Обновить индекс" aria-label="Обновить индекс">↻</button>
+    <button id="options" title="Настройки перехода" aria-label="Настройки перехода" hidden>⚙</button>
   </header>
+  <dialog id="preferences" aria-labelledby="preferencesTitle">
+    <form method="dialog">
+      <strong id="preferencesTitle">Solid Syntax <span id="settingsVersion"></span></strong>
+      <button aria-label="Закрыть настройки">×</button>
+    </form>
+    <label for="definitionClickModifier">Клавиша для перехода по клику</label>
+    <select id="definitionClickModifier"></select>
+    <div id="settingsStatus" role="status" hidden></div>
+  </dialog>
   <section>
     <input id="query" type="search" aria-label="Найти символ" placeholder="Класс, метод, компонент или файл…" autocomplete="off" disabled>
-    <span id="hint">Ctrl / ⌘ + клик или F12 · Alt + ← назад</span>
+    <span id="hint">Ctrl + клик или F12 · Alt + ← назад</span>
   </section>
   <main>
     <div id="empty">
       <strong>Поиск по проекту</strong>
       <p>Введите имя класса, метода или файла, например <code>Palette::hex</code>.</p>
-      <p>Для перехода по коду выберите <b>Solid</b> рядом с <b>Source</b> и нажмите Ctrl / ⌘ + клик или F12.</p>
+      <p>Для перехода по коду выберите <b>Solid</b> рядом с <b>Source</b> и нажмите <span id="gesture">Ctrl + клик</span> или F12.</p>
     </div>
     <div id="code"></div>
     <div id="results" hidden></div>
   </main>
-  <footer id="status" role="status">Подключение к проекту…</footer>
+  <footer>
+    <span id="status" role="status">Подключение к проекту…</span>
+  </footer>
 </body>
 </html>

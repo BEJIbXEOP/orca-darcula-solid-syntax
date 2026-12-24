@@ -20,7 +20,7 @@ button { cursor: pointer; background: transparent; }
 button:hover:enabled,button:focus-visible { background: color-mix(in srgb,var(--blue) 14%,transparent); }
 button:disabled { opacity: .35; cursor: default; }
 :focus-visible { outline: 1px solid var(--blue); outline-offset: -1px; }
-#back,#forward,#refresh { font-size: 17px; line-height: 20px; }
+#back,#forward,#refresh,#options { font-size: 17px; line-height: 20px; }
 #source { color: var(--blue); }
 main { position: relative; flex: 1; min-height: 0; }
 #empty { display: none; }
@@ -33,7 +33,7 @@ main { position: relative; flex: 1; min-height: 0; }
 #code { height: 100%; }
 #code .cm-editor { font-size: var(--size,13px); }
 #code .cm-scroller { font-family: var(--mono); font-weight: var(--weight,400); line-height: var(--line,21px); }
-#code.links .cm-content { cursor: pointer; }
+.links .definition-link { cursor: pointer; text-decoration: underline; text-decoration-color: var(--blue); }
 #results { position: absolute; inset: 0 auto auto 0; width: min(610px,100%); max-height: 90%; overflow: auto;
   z-index: 300; background: var(--bg); border: 1px solid var(--edge); box-shadow: 0 8px 18px #0004; padding: 4px; }
 #results button { width: 100%; display: grid; text-align: left; gap: 2px 6px; grid-template-columns: auto 1fr; align-items: baseline; }
@@ -42,7 +42,19 @@ main { position: relative; flex: 1; min-height: 0; }
 #results span { font-size: 11px; color: var(--blue); }
 small { grid-column: 1/-1; }
 footer { padding: 6px 10px; border-top: 1px solid var(--edge); }
-footer.error { color: var(--orca-destructive,#ea918a); }
+#status.error, #settingsStatus { color: var(--orca-destructive,#ea918a); }
+#preferences {
+  width: min(320px, 94%); padding: 12px; color: var(--fg);
+  background: var(--bg); border: 1px solid var(--edge); border-radius: 8px;
+}
+#preferences::backdrop { background: #0006; }
+#preferences form { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+#settingsVersion { color: var(--dim); font-size: 12px; font-weight: normal; }
+#definitionClickModifier {
+  display: block; width: 100%; margin-top: 4px; padding: 4px 7px;
+  font: inherit; color: inherit; background: var(--card); border: 1px solid var(--edge); border-radius: 5px;
+}
+#settingsStatus { margin-top: 8px; overflow-wrap: anywhere; }
 .panel :is(#back,#forward,#source,#hint,#code) { display: none; }
 .panel #results { inset: 0; width: 100%; max-height: 100%; border: 0; box-shadow: none; }
 @media (max-width: 650px) {

@@ -14,9 +14,10 @@ It does not run PHP, Composer, npm scripts or application code.
 
 1. Open a saved PHP, Vue, JS or TS file in a local Orca desktop workspace.
    Choose **Solid** next to **Source** for a read-only navigation view.
-2. **Ctrl/Cmd+click** a symbol or press **F12** at the cursor. Choose a result
-   if several definitions match. **Alt+Left** and **Alt+Right** move through history.
-3. Click **Открыть в Source** to edit the target in Orca. The **Solid Syntax**
+2. **Ctrl+click** a symbol to open its definition in an Orca tab. Use **⚙** to
+   change the modifier. Choose a result if several definitions match.
+3. **F12** previews the definition in Solid. **Alt+Left** and **Alt+Right** move
+   through Solid's history. Click **Открыть в Source** to edit the target. The **Solid Syntax**
    sidebar also opens symbols and files directly. Search for a name or
    `ClassName::method`. The plugin interface is in Russian.
 

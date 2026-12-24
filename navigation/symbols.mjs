@@ -37,6 +37,8 @@ function phpDeclarations(file, text, declare) {
         const base = n.extends?.name
         symbol.base = base && qualify(file, base)
         symbol.parents = symbol.base ? [symbol.base] : []
+        const interfaces = Array.isArray(n.extends) ? n.extends : n.implements
+        symbol.interfaces = (interfaces ?? []).map(parent => qualify(file, parent.name))
         if (owner.startsWith('Illuminate\\Support\\Facades\\')) {
           const doc = text.slice(0, n.loc.start.offset)
           for (const match of doc.matchAll(/@see\s+\\(Illuminate\\[\w\\]+)/g)) symbol.parents.push(match[1])
@@ -49,6 +51,8 @@ function phpDeclarations(file, text, declare) {
             const doc = text.slice(Math.max(0, member.loc.start.offset - 512), member.loc.start.offset)
             const annotation = doc.match(/@var\s+\??([\w\\]+)[^*]*\*\/\s*$/)?.[1]
             for (const prop of member.properties) id(prop.name, 'property', owner).type = prop.type?.name || annotation
+          } else if (member.kind === 'classconstant') {
+            for (const constant of member.constants) id(constant.name, 'constant', owner)
           } else if (member.kind === 'method') {
             const method = id(member.name, 'method', owner)
             method.end = member.loc.end.line
@@ -161,7 +165,7 @@ function scope(file, line) {
   return file.symbols.filter(s => s.end && s.line <= line && line <= s.end)
 }
 
-function phpTargets(index, file, name, before, line) {
+function phpTargets(index, file, name, before, line, after = '') {
   const enclosing = scope(file, line)
   const current = enclosing.find(s => types.has(s.kind))
   const method = enclosing.find(s => s.kind === 'method')
@@ -186,7 +190,10 @@ function phpTargets(index, file, name, before, line) {
         for (const m of assigned) if (m[1] === variable) type = m[2]
       }
     }
-    const candidates = matches.filter(s => s.owner)
+    const constant = receiver?.[1] && !/^\s*\(/.test(after)
+    const candidates = matches.filter(s => s.owner && (constant
+      ? s.kind === 'constant' && s.name === name
+      : s.kind !== 'constant'))
     if (!type) return candidates
     const owner = /^(self|static)$/i.test(type) ? current?.full :
       type === 'parent' ? current?.base : qualify(file, type)
@@ -197,13 +204,19 @@ function phpTargets(index, file, name, before, line) {
     }
     if (!roots.length && action?.[2]) roots = index.named(last(type), true).filter(s => types.has(s.kind))
     const seen = new Set()
+    const interfaces = new Set()
     let eloquent = false
     while (roots.length) {
       const found = candidates.filter(s => roots.some(root => s.path === root.path && s.owner === root.full))
       if (found.length) return found
       roots.forEach(s => seen.add(s))
+      if (constant) roots.forEach(root => root.interfaces.forEach(parent => interfaces.add(parent)))
       if (roots.some(s => s.full === 'Illuminate\\Database\\Eloquent\\Model')) eloquent = true
       roots = [...new Set(roots.flatMap(s => s.parents.flatMap(p => index.classes(p))))].filter(s => !seen.has(s))
+      if (!roots.length && interfaces.size) {
+        roots = [...interfaces].flatMap(parent => index.classes(parent)).filter(s => !seen.has(s))
+        interfaces.clear()
+      }
     }
     if (eloquent) {
       for (const builder of ['Eloquent', 'Query']) {
@@ -304,7 +317,8 @@ export function symbols(files) {
             return phpTargets(index, file, literal, prefix, 0)
           }
         }
-        return phpTargets(index, file, word[0], before, at(text, offset).line)
+        const after = text.slice(start + word[0].length)
+        return phpTargets(index, file, word[0], before, at(text, offset).line, after)
       }
       return jsTargets(index, file, word[0], before)
     }

@@ -1,20 +1,68 @@
-import { EditorView } from '@codemirror/view'
-import { codeEditor } from '../src/editor.mjs'
+import { Decoration, EditorView } from '@codemirror/view'
+import { codeEditor, decorationLayer } from '../src/editor.mjs'
 import { normalize, fingerprint } from './document.mjs'
 import manifest from '../orca-plugin.json' with { type: 'json' }
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]))
 ui.version.textContent = 'v' + manifest.version
+ui.settingsVersion.textContent = ui.version.textContent
 const request = (name, args) => orca.plugin.request(name, args, { timeoutMs: 90000 })
 const run = (action, data = {}) => request('navigate', { id: context.id, action, ...data })
+const modifierSpec = manifest.contributes.settings.find(setting => setting.key === 'definitionClickModifier')
+const modifierFlags = { Ctrl: 'ctrlKey', Alt: 'altKey', Shift: 'shiftKey', Cmd: 'metaKey' }
+const linkLayer = decorationLayer()
+const linkMark = Decoration.mark({ class: 'definition-link' })
+let definitionModifier = modifierSpec.default
 let context, editor, current, summary = '', initial, generation = 0, searchTimer, searchId = 0
 let documentSubscription, documentVersion
+let indexing
+let updateHoveredLink
 const back = [], forward = []
 const status = (message = summary, error = false) => {
   ui.status.textContent = message
   ui.status.classList.toggle('error', error)
 }
 function failure(e) { status(e.message || String(e), true) }
+function matchesModifier(event) {
+  const flag = modifierFlags[definitionModifier]
+  return event[flag] && Object.values(modifierFlags).every(key => key === flag || !event[key])
+}
+
+function showModifier(value) {
+  definitionModifier = modifierSpec.enum.includes(value) ? value : modifierSpec.default
+  ui.definitionClickModifier.value = definitionModifier
+  ui.gesture.textContent = (definitionModifier === 'Cmd' ? '⌘' : definitionModifier) + ' + клик'
+  ui.hint.textContent = ui.gesture.textContent + ' или F12 · Alt + ← назад'
+}
+
+function settings() {
+  ui.definitionClickModifier.replaceChildren(...modifierSpec.enum.map((value, i) =>
+    new Option(modifierSpec.enumLabels[i], value)))
+  showModifier(definitionModifier)
+  if (!orca.settings) return
+  const read = async () => showModifier(await orca.settings.get(modifierSpec.key))
+  read().catch(failure)
+  orca.settings.onDidChange(() => read().catch(failure))
+  ui.options.hidden = false
+  ui.options.onclick = () => {
+    ui.settingsStatus.hidden = true
+    ui.preferences.showModal()
+  }
+  ui.definitionClickModifier.onchange = async () => {
+    const field = ui.definitionClickModifier
+    const value = field.value
+    field.disabled = true
+    ui.settingsStatus.hidden = true
+    try {
+      await orca.settings.set(modifierSpec.key, value)
+      showModifier(value)
+    } catch (error) {
+      field.value = definitionModifier
+      ui.settingsStatus.textContent = error.message
+      ui.settingsStatus.hidden = false
+    } finally { field.disabled = false }
+  }
+}
 function pathLabel(label) { ui.path.textContent = label; ui.path.title = label }
 function hide() {
   searchId++
@@ -36,22 +84,56 @@ function show(path, text, line = 1, column = 1) {
   ui.source.disabled = !path
   ui.back.disabled = !back.length
   ui.forward.disabled = !forward.length
+  let linkFrom = -1
+  let linkTo = -1
+  let pointer
+  function showLink(view, from = -1, to = -1) {
+    if (linkFrom === from && linkTo === to) return
+    linkFrom = from
+    linkTo = to
+    linkLayer.set(view, from < 0 ? [] : [linkMark.range(from, to)])
+  }
+  function updateLink(view, linking) {
+    if (!current?.path || !linking || !pointer) return showLink(view)
+    const offset = view.posAtCoords(pointer, true)
+    if (offset == null) return showLink(view)
+    const line = view.state.doc.lineAt(offset)
+    const column = offset - line.from
+    for (const word of line.text.matchAll(/[\p{L}\p{N}_$]+(?:-[\p{L}\p{N}_$]+)*/gu)) {
+      if (word.index <= column && column <= word.index + word[0].length) {
+        const from = line.from + word.index
+        return showLink(view, from, from + word[0].length)
+      }
+    }
+    showLink(view)
+  }
   editor = codeEditor(ui.code, {
     text, file: path || '', label: path || 'Документ',
-    extra: [EditorView.domEventHandlers({
+    extra: [linkLayer.field, EditorView.domEventHandlers({
+      mousemove(event, view) {
+        pointer = { x: event.clientX, y: event.clientY }
+        const linking = matchesModifier(event)
+        ui.code.classList.toggle('links', linking)
+        updateLink(view, linking)
+      },
+      mouseleave(_event, view) {
+        pointer = undefined
+        showLink(view)
+      },
       mousedown(event, view) {
-        if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false
+        if (event.button !== 0 || !matchesModifier(event)) return false
         const offset = view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (offset == null) return false
         event.preventDefault()
         view.dispatch({ selection: { anchor: offset } })
         view.focus()
-        define(offset).catch(failure)
+        define(offset, openDefinition).catch(failure)
         return true
       }
     })]
   })
   const view = editor.view
+  updateHoveredLink = linking => updateLink(view, linking)
   const row = view.state.doc.line(Math.min(line, view.state.doc.lines))
   const offset = Math.min(row.to, row.from + column - 1)
   view.dispatch({ selection: { anchor: offset }, effects: EditorView.scrollIntoView(offset, { y: 'center' }) })
@@ -96,15 +178,21 @@ function results(items, pick = go) {
   }
 }
 
-async function define(offset) {
+async function openDefinition(target) {
+  await run('open', target)
+  hide()
+  status()
+}
+
+async function define(offset, pick = go) {
   if (!current?.path) return status('Выберите исходный файл или найдите символ по имени.')
   hide()
   const id = ++generation
   const items = await run('resolve', { path: current.path, offset, hash: current.hash })
   if (generation !== id) return
-  if (items.length === 1) await go(items[0])
+  if (items.length === 1) await pick(items[0])
   else {
-    results(items)
+    results(items, pick)
     if (items.length) ui.results.firstChild.focus()
   }
 }
@@ -114,10 +202,11 @@ async function load(refresh, retry = true) {
   hide()
   editor?.destroy()
   editor = current = null
+  updateHoveredLink = undefined
   ui.back.disabled = ui.forward.disabled = true
   ui.query.disabled = ui.refresh.disabled = true
   ui.source.disabled = true
-  status('Индексация проекта…')
+  status('Подключение к проекту…')
   try {
     const next = await request('context', {})
     if (id !== generation) return
@@ -135,14 +224,16 @@ async function load(refresh, retry = true) {
       })
       initial = normalize(doc.content.text)
       show(null, initial)
-      status('Индексация проекта…')
+      status('Подключение к проекту…')
       // When opening a tab across workspaces the frame can precede the focus change.
       const focused = await request('context', {})
       if (id !== generation) return
       context = focused
     }
+    indexing = id
     const stats = await run('index', { refresh })
     if (id !== generation) return
+    indexing = null
     summary = stats.files + ' файлов · ' + stats.symbols + ' символов' +
       (stats.skipped ? ' · пропущено ' + stats.skipped : '') +
       (stats.incomplete ? ' · неполный разбор ' + stats.incomplete : '') +
@@ -177,7 +268,10 @@ async function load(refresh, retry = true) {
     }
     throw error
   } finally {
-    if (generation === id) ui.refresh.disabled = false
+    if (generation === id) {
+      indexing = null
+      ui.refresh.disabled = false
+    }
   }
 }
 
@@ -199,7 +293,10 @@ ui.back.onclick = () => go(back.at(-1), back).catch(failure)
 ui.forward.onclick = () => go(forward.at(-1), forward).catch(failure)
 ui.source.onclick = () => run('open', { ...position(), hash: current.hash }).catch(failure)
 document.addEventListener('keydown', event => {
-  ui.code.classList.toggle('links', event.ctrlKey || event.metaKey)
+  if (ui.preferences.open) return
+  const linking = matchesModifier(event)
+  ui.code.classList.toggle('links', linking)
+  updateHoveredLink?.(linking)
   const target = event.target
   if (event.key === 'Escape' && (!ui.results.hidden || target === ui.query)) {
     hide()
@@ -218,10 +315,19 @@ document.addEventListener('keydown', event => {
   event.preventDefault()
   event.stopPropagation()
 }, true)
-document.addEventListener('keyup', e => ui.code.classList.toggle('links', e.ctrlKey || e.metaKey))
-window.addEventListener('blur', () => ui.code.classList.remove('links'))
+document.addEventListener('keyup', event => {
+  const linking = matchesModifier(event)
+  ui.code.classList.toggle('links', linking)
+  updateHoveredLink?.(linking)
+})
+window.addEventListener('blur', () => {
+  ui.code.classList.remove('links')
+  updateHoveredLink?.(false)
+})
 orca.plugin.on('progress', info => {
-  if (info.id === context?.id && ui.refresh.disabled) status('Индексация · ' + info.count + ' файлов')
+  if (info.id === context?.id && indexing === generation) {
+    status('Индексация · ' + info.count + ' файлов')
+  }
 })
 function font(value) {
   // Orca reports zero for automatic line height. CSS interprets 0px literally.
@@ -238,4 +344,5 @@ if (orca.host?.has('editor.readTypography')) orca.host.call('editor.readTypograp
 orca.on('workspace.changed', ({ context: next }) => {
   if (context?.surface === 'panel' && next?.workspaceId !== context.id) load(false).catch(failure)
 })
+settings()
 load(false).catch(failure)
